@@ -8,10 +8,6 @@ package pl.gaziqfr.incognito;
 
 import me.libraryaddict.disguise.DisguiseAPI;
 import me.libraryaddict.disguise.disguisetypes.PlayerDisguise;
-import net.skinsrestorer.api.SkinsRestorer;
-import net.skinsrestorer.api.SkinsRestorerProvider;
-import net.skinsrestorer.api.property.InputDataResult;
-import net.skinsrestorer.api.property.SkinProperty;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -37,11 +33,9 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Set<UUID> active = new HashSet<>();
     private final Map<UUID, String> aliases = new HashMap<>();
     private final Map<UUID, String> selectedSkins = new HashMap<>();
-    private SkinsRestorer skins;
 
     @Override public void onEnable() {
         saveDefaultConfig();
-        skins = SkinsRestorerProvider.get();
         loadState();
         Bukkit.getPluginManager().registerEvents(this, this);
         for (Player p : Bukkit.getOnlinePlayers()) if (active.contains(p.getUniqueId())) {
@@ -142,7 +136,6 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         aliases.remove(id);
         selectedSkins.remove(id);
         restorePresentation(p);
-        restoreSkin(p);
         saveState();
         p.sendMessage(msg("&cWyłączono Incognito."));
     }
@@ -176,41 +169,6 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(p)) viewer.showPlayer(this, p);
         p.setPlayerListName(p.getName());
         p.setDisplayName(p.getName());
-    }
-
-    private void applySkin(Player player, String skinName) {
-        UUID id = player.getUniqueId();
-        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
-            try {
-                Optional<InputDataResult> found = skins.getSkinStorage().findOrCreateSkinData(skinName);
-                if (found.isEmpty()) {
-                    getLogger().warning("Skin not found: " + skinName);
-                    return;
-                }
-                SkinProperty property = found.get().getProperty();
-                Bukkit.getScheduler().runTask(this, () -> {
-                    Player online = Bukkit.getPlayer(id);
-                    if (online == null || !active.contains(id)) return;
-                    skins.getSkinApplier(Player.class).applySkin(online, property);
-                });
-            } catch (Exception ex) {
-                getLogger().warning("Could not apply skin '" + skinName + "': " + ex.getMessage());
-            }
-        });
-    }
-
-    private void restoreSkin(Player p) {
-        UUID id = p.getUniqueId();
-        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
-            try {
-                Bukkit.getScheduler().runTask(this, () -> {
-                    Player online = Bukkit.getPlayer(id);
-                    if (online == null || active.contains(id)) return;
-                    try { skins.getPlayerStorage(); skins.getSkinApplier(Player.class).applySkin(online); }
-                    catch (Exception ex) { getLogger().warning("Could not restore skin for " + online.getName() + ": " + ex.getMessage()); }
-                });
-            } catch (IllegalStateException ignored) {}
-        });
     }
 
     private String chooseSkin() {
