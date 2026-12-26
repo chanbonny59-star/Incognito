@@ -148,7 +148,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
 
         // A player disguise changes the skin and the overhead name in client packets.
         // Admins are excluded from the disguise and therefore see the real player.
-        List<Player> admins = Bukkit.getOnlinePlayers().stream()
+        List<? extends Player> admins = Bukkit.getOnlinePlayers().stream()
                 .filter(viewer -> !viewer.equals(hidden))
                 .filter(viewer -> viewer.hasPermission(getConfig().getString("settings.bypass-permission", "incognito.admin")))
                 .toList();
