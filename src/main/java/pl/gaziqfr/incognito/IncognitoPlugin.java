@@ -149,9 +149,9 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         hidden.setDisplayName(hidden.getName());
 
         String bypassPermission = getConfig().getString("settings.bypass-permission", "incognito.admin");
-        List<? extends Player> regularViewers = Bukkit.getOnlinePlayers().stream()
+        List<? extends Player> admins = Bukkit.getOnlinePlayers().stream()
                 .filter(viewer -> !viewer.equals(hidden))
-                .filter(viewer -> !viewer.hasPermission(bypassPermission))
+                .filter(viewer -> viewer.hasPermission(bypassPermission))
                 .toList();
 
         DisguiseAPI.undisguiseToAll(hidden);
@@ -162,7 +162,8 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         disguise.setNameVisible(true);
         disguise.getWatcher().setDisplayedInTab(true);
         disguise.setViewSelfDisguise(true);
-        DisguiseAPI.disguiseToPlayers(hidden, disguise, regularViewers);
+        // Show the disguise to everyone except privileged admins.
+        DisguiseAPI.disguiseIgnorePlayers(hidden, disguise, admins);
     }
 
     private void restorePresentation(Player p) {
