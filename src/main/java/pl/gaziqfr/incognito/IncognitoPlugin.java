@@ -143,10 +143,10 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private void applyIncognito(Player hidden) {
         UUID id = hidden.getUniqueId();
         String alias = aliases.computeIfAbsent(id, key -> makeAlias());
-        // Keep the real Bukkit player-list name. LibsDisguises sends the alias
-        // only to non-admin viewers through the per-viewer disguise packets.
-        hidden.setPlayerListName(hidden.getName());
-        hidden.setDisplayName(hidden.getName());
+        // Use the alias for the single real player-list entry. Do not ask
+        // LibsDisguises to add a second fake tab entry.
+        hidden.setPlayerListName(msg("&7" + alias));
+        hidden.setDisplayName(alias);
 
         String bypassPermission = getConfig().getString("settings.bypass-permission", "incognito.admin");
         List<? extends Player> admins = Bukkit.getOnlinePlayers().stream()
@@ -160,10 +160,16 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         disguise.setSkin(skin);
         disguise.setName(alias);
         disguise.setNameVisible(true);
-        disguise.getWatcher().setDisplayedInTab(true);
+        // The real Bukkit tab entry above already carries the alias.
+        // Enabling LibsDisguises tab display creates a duplicate entry.
         disguise.setViewSelfDisguise(true);
-        // Show the disguise to everyone except privileged admins.
         DisguiseAPI.disguiseIgnorePlayers(hidden, disguise, admins);
+        // Explicitly refresh the self-view after the disguise has started.
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (hidden.isOnline() && active.contains(id)) {
+                DisguiseAPI.setViewDisguiseToggled(hidden, true);
+            }
+        });
     }
 
     private void restorePresentation(Player p) {
