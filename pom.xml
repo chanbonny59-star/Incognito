@@ -10,7 +10,6 @@
   </repositories>
   <dependencies>
     <dependency><groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId><version>1.21.4-R0.1-SNAPSHOT</version><scope>provided</scope></dependency>
-    <dependency><groupId>net.skinsrestorer</groupId><artifactId>skinsrestorer-api</artifactId><version>15.6.0</version><scope>provided</scope></dependency>
     <dependency><groupId>me.libraryaddict.disguises</groupId><artifactId>libsdisguises</artifactId><version>11.0.13</version><scope>provided</scope></dependency>
   </dependencies>
   <build><finalName>Incognito</finalName><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version><configuration><release>21</release></configuration></plugin></plugins></build>
