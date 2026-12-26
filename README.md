@@ -16,11 +16,10 @@ Tryb incognito dla Paper 1.21.x, Java 21.
 ## Wymagania
 - Java 21
 - Paper 1.21.x (kompilacja z API 1.21.4)
-- SkinsRestorer 15.6.x
 - Lib's Disguises 11.0.x oraz jego wymagany PacketEvents, w wersji zgodnej z serwerem
 
 ## Instalacja
-1. Zainstaluj wymagane pluginy SkinsRestorer i Lib's Disguises wraz z zależnościami wskazanymi przez ich autorów.
+1. Zainstaluj wymagane pluginy Lib's Disguises wraz z zależnościami wskazanymi przez ich autorów.
 2. Zbuduj projekt: `mvn clean package`.
 3. Skopiuj `target/Incognito.jar` do folderu `plugins`.
 4. Uruchom serwer.
