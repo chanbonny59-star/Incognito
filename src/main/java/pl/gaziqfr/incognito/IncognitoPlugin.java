@@ -143,14 +143,15 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private void applyIncognito(Player hidden) {
         UUID id = hidden.getUniqueId();
         String alias = aliases.computeIfAbsent(id, key -> makeAlias());
-        hidden.setPlayerListName(msg("&7" + alias));
-        hidden.setDisplayName(alias);
+        // Keep the real Bukkit player-list name. LibsDisguises sends the alias
+        // only to non-admin viewers through the per-viewer disguise packets.
+        hidden.setPlayerListName(hidden.getName());
+        hidden.setDisplayName(hidden.getName());
 
-        // A player disguise changes the skin and the overhead name in client packets.
-        // Admins are excluded from the disguise and therefore see the real player.
-        List<? extends Player> admins = Bukkit.getOnlinePlayers().stream()
+        String bypassPermission = getConfig().getString("settings.bypass-permission", "incognito.admin");
+        List<? extends Player> regularViewers = Bukkit.getOnlinePlayers().stream()
                 .filter(viewer -> !viewer.equals(hidden))
-                .filter(viewer -> viewer.hasPermission(getConfig().getString("settings.bypass-permission", "incognito.admin")))
+                .filter(viewer -> !viewer.hasPermission(bypassPermission))
                 .toList();
 
         DisguiseAPI.undisguiseToAll(hidden);
@@ -161,7 +162,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         disguise.setNameVisible(true);
         disguise.getWatcher().setDisplayedInTab(true);
         disguise.setViewSelfDisguise(true);
-        DisguiseAPI.disguiseToPlayers(hidden, disguise, admins);
+        DisguiseAPI.disguiseToPlayers(hidden, disguise, regularViewers);
     }
 
     private void restorePresentation(Player p) {
