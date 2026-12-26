@@ -6,6 +6,8 @@ package pl.gaziqfr.incognito;
  * All rights reserved.
  */
 
+import me.libraryaddict.disguise.DisguiseAPI;
+import me.libraryaddict.disguise.disguisetypes.PlayerDisguise;
 import net.skinsrestorer.api.SkinsRestorer;
 import net.skinsrestorer.api.SkinsRestorerProvider;
 import net.skinsrestorer.api.property.InputDataResult;
@@ -146,20 +148,31 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     }
 
     private void applyIncognito(Player hidden) {
-        String bypass = getConfig().getString("settings.bypass-permission", "incognito.admin");
-        for (Player viewer : Bukkit.getOnlinePlayers()) {
-            if (viewer.equals(hidden)) continue;
-            if (viewer.hasPermission(bypass)) viewer.showPlayer(this, hidden);
-            else if (getConfig().getBoolean("settings.hide-player", true)) viewer.hidePlayer(this, hidden);
-        }
-        String alias = aliases.computeIfAbsent(hidden.getUniqueId(), id -> makeAlias());
+        UUID id = hidden.getUniqueId();
+        String alias = aliases.computeIfAbsent(id, key -> makeAlias());
         hidden.setPlayerListName(msg("&7" + alias));
         hidden.setDisplayName(alias);
-        String skin = selectedSkins.get(hidden.getUniqueId());
-        if (skin != null) applySkin(hidden, skin);
+
+        // A player disguise changes the skin and the overhead name in client packets.
+        // Admins are excluded from the disguise and therefore see the real player.
+        List<Player> admins = Bukkit.getOnlinePlayers().stream()
+                .filter(viewer -> !viewer.equals(hidden))
+                .filter(viewer -> viewer.hasPermission(getConfig().getString("settings.bypass-permission", "incognito.admin")))
+                .toList();
+
+        DisguiseAPI.undisguiseToAll(hidden);
+        PlayerDisguise disguise = new PlayerDisguise(alias);
+        String skin = selectedSkins.getOrDefault(id, hidden.getName());
+        disguise.setSkin(skin);
+        disguise.setName(alias);
+        disguise.setNameVisible(true);
+        disguise.setDisplayedInTab(true);
+        disguise.setViewSelfDisguise(true);
+        DisguiseAPI.disguiseToPlayers(hidden, disguise, admins);
     }
 
     private void restorePresentation(Player p) {
+        DisguiseAPI.undisguiseToAll(p);
         for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(p)) viewer.showPlayer(this, p);
         p.setPlayerListName(p.getName());
         p.setDisplayName(p.getName());
@@ -219,10 +232,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             String bypass = getConfig().getString("settings.bypass-permission", "incognito.admin");
             for (Player hidden : Bukkit.getOnlinePlayers()) {
-                if (!hidden.equals(joining) && active.contains(hidden.getUniqueId())) {
-                    if (joining.hasPermission(bypass)) joining.showPlayer(this, hidden);
-                    else joining.hidePlayer(this, hidden);
-                }
+                if (!hidden.equals(joining) && active.contains(hidden.getUniqueId())) applyIncognito(hidden);
             }
             if (active.contains(joining.getUniqueId())) applyIncognito(joining);
         }, 2L);
