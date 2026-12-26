@@ -166,7 +166,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         disguise.setSkin(skin);
         disguise.setName(alias);
         disguise.setNameVisible(true);
-        disguise.setDisplayedInTab(true);
+        disguise.getWatcher().setDisplayedInTab(true);
         disguise.setViewSelfDisguise(true);
         DisguiseAPI.disguiseToPlayers(hidden, disguise, admins);
     }
