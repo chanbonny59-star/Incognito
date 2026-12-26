@@ -6,6 +6,10 @@ package pl.gaziqfr.incognito;
  * All rights reserved.
  */
 
+import net.skinsrestorer.api.SkinsRestorer;
+import net.skinsrestorer.api.SkinsRestorerProvider;
+import net.skinsrestorer.api.property.InputDataResult;
+import net.skinsrestorer.api.property.SkinProperty;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -16,6 +20,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
@@ -23,152 +28,216 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.HashSet;
-import java.util.List;
-import java.util.Random;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class IncognitoPlugin extends JavaPlugin implements Listener {
-    private final Set<UUID> incognito = new HashSet<>();
-    private final Random random = new Random();
+    private final Set<UUID> active = new HashSet<>();
+    private final Map<UUID, String> aliases = new HashMap<>();
+    private final Map<UUID, String> selectedSkins = new HashMap<>();
+    private SkinsRestorer skins;
 
-    @Override
-    public void onEnable() {
+    @Override public void onEnable() {
         saveDefaultConfig();
+        skins = SkinsRestorerProvider.get();
+        loadState();
         Bukkit.getPluginManager().registerEvents(this, this);
+        for (Player p : Bukkit.getOnlinePlayers()) if (active.contains(p.getUniqueId())) {
+            applyIncognito(p);
+        }
         getLogger().info("Incognito by GaziqFr enabled.");
     }
 
-    @Override
-    public void onDisable() {
-        for (Player player : Bukkit.getOnlinePlayers()) showToEveryone(player);
+    @Override public void onDisable() {
+        for (Player p : Bukkit.getOnlinePlayers()) restorePresentation(p);
+        saveState();
     }
 
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    private void loadState() {
+        active.clear(); aliases.clear(); selectedSkins.clear();
+        for (String raw : getConfig().getStringList("data.active")) {
+            try { active.add(UUID.fromString(raw)); } catch (IllegalArgumentException ignored) {}
+        }
+        for (String key : getConfig().getConfigurationSection("data.aliases") == null
+                ? Collections.<String>emptySet() : getConfig().getConfigurationSection("data.aliases").getKeys(false)) {
+            try { aliases.put(UUID.fromString(key), getConfig().getString("data.aliases." + key)); }
+            catch (IllegalArgumentException ignored) {}
+        }
+        for (String key : getConfig().getConfigurationSection("data.skins") == null
+                ? Collections.<String>emptySet() : getConfig().getConfigurationSection("data.skins").getKeys(false)) {
+            try { selectedSkins.put(UUID.fromString(key), getConfig().getString("data.skins." + key)); }
+            catch (IllegalArgumentException ignored) {}
+        }
+    }
+
+    private void saveState() {
+        getConfig().set("data.active", active.stream().map(UUID::toString).toList());
+        getConfig().set("data.aliases", null);
+        getConfig().set("data.skins", null);
+        aliases.forEach((id, name) -> getConfig().set("data.aliases." + id, name));
+        selectedSkins.forEach((id, skin) -> getConfig().set("data.skins." + id, skin));
+        saveConfig();
+    }
+
+    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
-            if (!sender.hasPermission("incognito.admin")) {
-                sender.sendMessage(color("&cBrak uprawnień."));
-                return true;
-            }
-            reloadConfig();
-            sender.sendMessage(color("&aKonfiguracja Incognito została przeładowana."));
+            if (!sender.hasPermission("incognito.admin")) { sender.sendMessage(msg("&cBrak uprawnień.")); return true; }
+            reloadConfig(); loadState();
+            for (Player p : Bukkit.getOnlinePlayers()) if (active.contains(p.getUniqueId())) applyIncognito(p);
+            sender.sendMessage(msg("&aPrzeładowano konfigurację."));
             return true;
         }
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage("Tej komendy może użyć tylko gracz.");
-            return true;
-        }
-        if (!player.hasPermission("incognito.use")) {
-            player.sendMessage(color("&cNie masz uprawnień."));
-            return true;
-        }
-        if (args.length > 0 && args[0].equalsIgnoreCase("on")) {
-            enableIncognito(player);
-            return true;
-        }
-        if (args.length > 0 && args[0].equalsIgnoreCase("off")) {
-            disableIncognito(player);
-            return true;
-        }
-        openMenu(player);
+        if (!(sender instanceof Player p)) { sender.sendMessage("Tej komendy może użyć gracz."); return true; }
+        if (!p.hasPermission("incognito.use")) { p.sendMessage(msg("&cBrak uprawnień.")); return true; }
+        if (args.length > 0 && args[0].equalsIgnoreCase("on")) { enable(p); return true; }
+        if (args.length > 0 && args[0].equalsIgnoreCase("off")) { disable(p); return true; }
+        openMenu(p);
         return true;
     }
 
-    private void openMenu(Player player) {
-        FileConfiguration cfg = getConfig();
-        int size = Math.max(9, Math.min(54, cfg.getInt("gui.size", 27)));
+    private void openMenu(Player p) {
+        FileConfiguration c = getConfig();
+        int size = Math.max(9, Math.min(54, c.getInt("gui.size", 27)));
         size = ((size + 8) / 9) * 9;
-        Inventory menu = Bukkit.createInventory(null, size, color(cfg.getString("gui.title", "&8Incognito")));
-        boolean active = incognito.contains(player.getUniqueId());
-        String path = active ? "gui.enabled-item" : "gui.disabled-item";
-        Material material = Material.matchMaterial(cfg.getString(path + ".material", "GRAY_DYE"));
-        ItemStack item = new ItemStack(material == null ? Material.GRAY_DYE : material);
+        Inventory inv = Bukkit.createInventory(null, size, msg(c.getString("gui.title", "&8Incognito")));
+        boolean on = active.contains(p.getUniqueId());
+        String path = on ? "gui.enabled-item" : "gui.disabled-item";
+        Material mat = Material.matchMaterial(c.getString(path + ".material", on ? "LIME_DYE" : "GRAY_DYE"));
+        ItemStack item = new ItemStack(mat == null ? Material.GRAY_DYE : mat);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(color(cfg.getString(path + ".name", "&eIncognito")));
-            meta.setLore(cfg.getStringList(path + ".lore").stream().map(this::color).toList());
+            meta.setDisplayName(msg(c.getString(path + ".name", "&eIncognito")));
+            meta.setLore(c.getStringList(path + ".lore").stream().map(this::msg).toList());
             item.setItemMeta(meta);
         }
-        menu.setItem(size / 2, item);
-        player.openInventory(menu);
+        inv.setItem(size / 2, item);
+        p.openInventory(inv);
     }
 
-    @EventHandler
-    public void onMenuClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (!event.getView().getTitle().equals(color(getConfig().getString("gui.title", "&8Incognito")))) return;
-        event.setCancelled(true);
-        if (event.getRawSlot() != event.getView().getTopInventory().getSize() / 2) return;
-        if (incognito.contains(player.getUniqueId())) disableIncognito(player);
-        else enableIncognito(player);
-        player.closeInventory();
+    @EventHandler public void onMenuClick(InventoryClickEvent e) {
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        if (!e.getView().getTitle().equals(msg(getConfig().getString("gui.title", "&8Incognito")))) return;
+        e.setCancelled(true);
+        if (e.getRawSlot() != e.getView().getTopInventory().getSize() / 2) return;
+        if (active.contains(p.getUniqueId())) disable(p); else enable(p);
+        p.closeInventory();
     }
 
-    private void enableIncognito(Player player) {
-        if (!incognito.add(player.getUniqueId())) {
-            player.sendMessage(color("&eTryb incognito jest już włączony."));
-            return;
-        }
-        applyVisibility(player);
-        player.sendMessage(color("&aTryb incognito został włączony."));
-        player.sendMessage(color("&7Losowy pseudonim (podgląd): &f" + randomAlias()));
+    private void enable(Player p) {
+        UUID id = p.getUniqueId();
+        if (!active.add(id)) { p.sendMessage(msg("&eIncognito jest już włączone.")); return; }
+        aliases.put(id, makeAlias());
+        String skin = chooseSkin();
+        if (skin != null) selectedSkins.put(id, skin);
+        applyIncognito(p);
+        saveState();
+        p.sendMessage(msg("&aWłączono Incognito. Twój pseudonim: &f" + aliases.get(id)));
     }
 
-    private void disableIncognito(Player player) {
-        if (!incognito.remove(player.getUniqueId())) {
-            player.sendMessage(color("&eTryb incognito jest już wyłączony."));
-            return;
-        }
-        showToEveryone(player);
-        player.sendMessage(color("&cTryb incognito został wyłączony."));
+    private void disable(Player p) {
+        UUID id = p.getUniqueId();
+        if (!active.remove(id)) { p.sendMessage(msg("&eIncognito jest już wyłączone.")); return; }
+        aliases.remove(id);
+        selectedSkins.remove(id);
+        restorePresentation(p);
+        restoreSkin(p);
+        saveState();
+        p.sendMessage(msg("&cWyłączono Incognito."));
     }
 
-    private void applyVisibility(Player hidden) {
-        if (!getConfig().getBoolean("settings.hide-player", true)) return;
-        String permission = getConfig().getString("settings.bypass-permission", "incognito.admin");
+    private void applyIncognito(Player hidden) {
+        String bypass = getConfig().getString("settings.bypass-permission", "incognito.admin");
         for (Player viewer : Bukkit.getOnlinePlayers()) {
             if (viewer.equals(hidden)) continue;
-            if (viewer.hasPermission(permission)) viewer.showPlayer(this, hidden);
-            else viewer.hidePlayer(this, hidden);
+            if (viewer.hasPermission(bypass)) viewer.showPlayer(this, hidden);
+            else if (getConfig().getBoolean("settings.hide-player", true)) viewer.hidePlayer(this, hidden);
         }
+        String alias = aliases.computeIfAbsent(hidden.getUniqueId(), id -> makeAlias());
+        hidden.setPlayerListName(msg("&7" + alias));
+        hidden.setDisplayName(alias);
+        String skin = selectedSkins.get(hidden.getUniqueId());
+        if (skin != null) applySkin(hidden, skin);
     }
 
-    private void showToEveryone(Player target) {
-        for (Player viewer : Bukkit.getOnlinePlayers()) {
-            if (!viewer.equals(target)) viewer.showPlayer(this, target);
-        }
+    private void restorePresentation(Player p) {
+        for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(p)) viewer.showPlayer(this, p);
+        p.setPlayerListName(p.getName());
+        p.setDisplayName(p.getName());
     }
 
-    @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        Player joining = event.getPlayer();
-        String permission = getConfig().getString("settings.bypass-permission", "incognito.admin");
-        for (Player hidden : Bukkit.getOnlinePlayers()) {
-            if (!hidden.equals(joining) && incognito.contains(hidden.getUniqueId())) {
-                if (joining.hasPermission(permission)) joining.showPlayer(this, hidden);
-                else joining.hidePlayer(this, hidden);
+    private void applySkin(Player player, String skinName) {
+        UUID id = player.getUniqueId();
+        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+            try {
+                Optional<InputDataResult> found = skins.getSkinStorage().findOrCreateSkinData(skinName);
+                if (found.isEmpty()) {
+                    getLogger().warning("Skin not found: " + skinName);
+                    return;
+                }
+                SkinProperty property = found.get().getProperty();
+                Bukkit.getScheduler().runTask(this, () -> {
+                    Player online = Bukkit.getPlayer(id);
+                    if (online == null || !active.contains(id)) return;
+                    skins.getSkinApplier(Player.class).applySkin(online, property);
+                });
+            } catch (Exception ex) {
+                getLogger().warning("Could not apply skin '" + skinName + "': " + ex.getMessage());
             }
-        }
-        if (incognito.contains(joining.getUniqueId())) applyVisibility(joining);
+        });
     }
 
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        // This baseline intentionally clears runtime state on logout.
-        incognito.remove(event.getPlayer().getUniqueId());
+    private void restoreSkin(Player p) {
+        UUID id = p.getUniqueId();
+        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+            try {
+                Bukkit.getScheduler().runTask(this, () -> {
+                    Player online = Bukkit.getPlayer(id);
+                    if (online == null || active.contains(id)) return;
+                    try { skins.getPlayerStorage(); skins.getSkinApplier(Player.class).applySkin(online); }
+                    catch (Exception ex) { getLogger().warning("Could not restore skin for " + online.getName() + ": " + ex.getMessage()); }
+                });
+            } catch (IllegalStateException ignored) {}
+        });
     }
 
-    private String randomAlias() {
-        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        int length = Math.max(5, Math.min(16, getConfig().getInt("settings.nickname-length", 10)));
-        StringBuilder result = new StringBuilder("Player_");
-        for (int i = 0; i < length; i++) result.append(alphabet.charAt(random.nextInt(alphabet.length())));
-        return result.toString();
+    private String chooseSkin() {
+        List<String> pool = getConfig().getStringList("settings.random-skins");
+        if (pool.isEmpty()) return null;
+        return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
     }
 
-    private String color(String input) {
-        return ChatColor.translateAlternateColorCodes('&', input == null ? "" : input);
+    private String makeAlias() {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        int len = Math.max(5, Math.min(12, getConfig().getInt("settings.nickname-length", 8)));
+        StringBuilder out = new StringBuilder("Anon_");
+        for (int i = 0; i < len; i++) out.append(chars.charAt(ThreadLocalRandom.current().nextInt(chars.length())));
+        return out.toString();
     }
+
+    @EventHandler public void onJoin(PlayerJoinEvent e) {
+        Player joining = e.getPlayer();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            String bypass = getConfig().getString("settings.bypass-permission", "incognito.admin");
+            for (Player hidden : Bukkit.getOnlinePlayers()) {
+                if (!hidden.equals(joining) && active.contains(hidden.getUniqueId())) {
+                    if (joining.hasPermission(bypass)) joining.showPlayer(this, hidden);
+                    else joining.hidePlayer(this, hidden);
+                }
+            }
+            if (active.contains(joining.getUniqueId())) applyIncognito(joining);
+        }, 2L);
+    }
+
+    @EventHandler public void onQuit(PlayerQuitEvent e) {
+        // Keep UUID, alias and selected skin in config so the mode survives reconnects.
+        saveState();
+    }
+
+    @SuppressWarnings("deprecation")
+    @EventHandler public void onChat(AsyncPlayerChatEvent e) {
+        Player p = e.getPlayer();
+        if (active.contains(p.getUniqueId())) e.setFormat("<" + aliases.getOrDefault(p.getUniqueId(), "Anon") + "> %2$s");
+    }
+
+    private String msg(String s) { return ChatColor.translateAlternateColorCodes('&', s == null ? "" : s); }
 }
