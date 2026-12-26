@@ -1,0 +1,21 @@
+# Incognito - Copyright (c) 2026 GaziqFr
+settings:
+  bypass-permission: "incognito.admin"
+  hide-player: true
+  restore-skin-on-disable: true
+  nickname-length: 10
+gui:
+  title: "&8Incognito"
+  size: 27
+  enabled-item:
+    material: LIME_DYE
+    name: "&aTryb incognito"
+    lore:
+      - "&7Status: &aWłączony"
+      - "&eKliknij, aby wyłączyć."
+  disabled-item:
+    material: GRAY_DYE
+    name: "&cTryb incognito"
+    lore:
+      - "&7Status: &cWyłączony"
+      - "&eKliknij, aby włączyć."
