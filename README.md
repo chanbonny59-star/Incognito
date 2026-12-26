@@ -6,31 +6,32 @@ Tryb incognito dla Paper 1.21.x, Java 21.
 **Copyright:** © 2026 GaziqFr. All rights reserved.
 
 ## Funkcje
-- GUI pod komendą `/incognito`.
-- `/incognito on`, `/incognito off`, `/incognito reload`.
-- Ukrywanie gracza przed osobami bez `incognito.admin`; administratorzy nadal go widzą.
-- Losowy alias w TAB (player list name) i standardowym formacie czatu.
-- Losowy skin pobierany przez publiczne API SkinsRestorer z listy `settings.random-skins`.
-- Stan, alias i wybrany skin zapisywane w configu po wyjściu i przywracane po wejściu.
+- GUI: `/incognito`.
+- Komendy: `/incognito on`, `/incognito off`, `/incognito reload`.
+- Losowy nick nad głową, w TAB-ie i na czacie.
+- Losowy skin z listy `settings.random-skins` przez LibsDisguises.
+- Administratorzy z `incognito.admin` widzą prawdziwy nick i wygląd.
+- Zapis stanu, pseudonimu i wybranego skina w configu przy wyjściu.
+
+## Wymagania
+- Java 21
+- Paper 1.21.x (kompilacja z API 1.21.4)
+- SkinsRestorer 15.6.x
+- Lib's Disguises 11.0.x oraz jego wymagany PacketEvents, w wersji zgodnej z serwerem
 
 ## Instalacja
-1. Zainstaluj Paper 1.21.x i Java 21.
-2. Zainstaluj SkinsRestorer zgodny z Twoją wersją serwera (API projektu: 15.12.6).
-3. Zbuduj: `mvn clean package`.
-4. Skopiuj `target/Incognito.jar` do folderu `plugins`.
-5. Uruchom serwer.
+1. Zainstaluj wymagane pluginy SkinsRestorer i Lib's Disguises wraz z zależnościami wskazanymi przez ich autorów.
+2. Zbuduj projekt: `mvn clean package`.
+3. Skopiuj `target/Incognito.jar` do folderu `plugins`.
+4. Uruchom serwer.
 
-## Komendy i permisje
-- `/incognito` — GUI.
-- `/incognito on|off` — włączenie/wyłączenie.
-- `/incognito reload` — przeładowanie (admin).
-- `incognito.use` — używanie (domyślnie true).
-- `incognito.admin` — widzi incognito (domyślnie op).
+## Ważne
+Lib's Disguises odpowiada za podmianę nazwy i skina w pakietach widocznych dla klientów. Incognito kieruje disguise do zwykłych graczy, a graczy z `incognito.admin` wyłącza z listy odbiorców disguise, aby widzieli oryginalną postać. Wymaga to testu na dokładnej wersji Paper i Lib's Disguises używanej na serwerze.
 
-## Ograniczenia techniczne
-Alias zmienia nazwę wyświetlaną w TAB i formacie czatu. Nie zmienia UUID ani rzeczywistej nazwy profilu Minecraft; nie gwarantuje zmiany wszystkich nametagów nad głową ani identyfikacji w pluginach zewnętrznych. Do pełnej podmiany profilu/pakietów potrzebna jest osobna warstwa protokołu i testy zgodności z innymi pluginami.
+Pseudonim maskuje wygląd/nazwę wyświetlaną w kliencie, ale nie zmienia UUID konta ani danych uwierzytelniających. Inne pluginy mogą nadal identyfikować gracza po UUID.
 
-Skin jest ustawiany tymczasowo przez SkinsRestorer; po wyłączeniu przywracana jest skóra zapisana w SkinsRestorer. SkinsRestorer musi być zainstalowany i działać. Lista losowych skinów jest konfigurowalna.
+## Permisje
+- `incognito.use` — korzystanie z trybu (domyślnie wszyscy).
+- `incognito.admin` — widzi prawdziwą postać graczy w incognito i może przeładować config (domyślnie OP).
 
-## Build
-GitHub Actions uruchamia `mvn clean verify` przy pushu i pull requeście.
+Copyright (c) 2026 GaziqFr. All rights reserved.
