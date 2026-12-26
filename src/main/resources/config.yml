@@ -2,20 +2,25 @@
 settings:
   bypass-permission: "incognito.admin"
   hide-player: true
-  restore-skin-on-disable: true
-  nickname-length: 10
+  nickname-length: 8
+  # Nazwy kont Minecraft, z których losowany jest skin.
+  # Zmień listę na dowolne istniejące nicki z publicznymi skinami.
+  random-skins:
+    - "Notch"
+    - "jeb_"
+    - "Dinnerbone"
 gui:
   title: "&8Incognito"
   size: 27
   enabled-item:
     material: LIME_DYE
-    name: "&aTryb incognito"
-    lore:
-      - "&7Status: &aWłączony"
-      - "&eKliknij, aby wyłączyć."
+    name: "&aIncognito"
+    lore: ["&7Status: &aWłączony", "&eKliknij, aby wyłączyć."]
   disabled-item:
     material: GRAY_DYE
-    name: "&cTryb incognito"
-    lore:
-      - "&7Status: &cWyłączony"
-      - "&eKliknij, aby włączyć."
+    name: "&cIncognito"
+    lore: ["&7Status: &cWyłączony", "&eKliknij, aby włączyć."]
+data:
+  active: []
+  aliases: {}
+  skins: {}
