@@ -41,6 +41,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Set<UUID> hiddenNames = new HashSet<>();
     private final Set<UUID> hiddenSkins = new HashSet<>();
     private final Map<UUID, PlayerProfile> originalProfiles = new HashMap<>();
+    private final Map<UUID, PlayerProfile> originalNameProfiles = new HashMap<>();
     private final Set<UUID> skinRequests = new HashSet<>();
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
 
@@ -144,6 +145,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
                 if (!active.contains(id)) enable(p);
                 else applyIncognito(p);
             } else {
+                restoreAliasProfile(p);
                 p.setPlayerListName(p.getName());
                 p.setDisplayName(p.getName());
                 p.setCustomName(null);
@@ -197,9 +199,12 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         String alias = aliases.compute(id, (key, old) -> old == null || old.startsWith("Anon_") || !old.matches("[A-Za-z0-9_]{3,16}") ? makeAlias() : old);
         // Use the alias for the single real player-list entry. Do not ask
         // LibsDisguises to add a second fake tab entry.
-        if (hiddenNames.contains(id) || active.contains(id)) {
+        if (hiddenNames.contains(id)) {
+            applyAliasProfile(hidden, alias);
             hidden.setPlayerListName(msg("&7" + alias));
             hidden.setDisplayName(alias);
+        } else {
+            restoreAliasProfile(hidden);
         }
 
         // Do not create fake holograms. Vanilla nametag replacement requires
@@ -210,8 +215,36 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     }
 
 
+    private void applyAliasProfile(Player player, String alias) {
+        UUID id = player.getUniqueId();
+        originalNameProfiles.putIfAbsent(id, player.getPlayerProfile());
+        PlayerProfile profile = player.getPlayerProfile();
+        profile.setName(alias);
+        player.setPlayerProfile(profile);
+        refreshPlayerForViewers(player);
+    }
+
+    private void restoreAliasProfile(Player player) {
+        UUID id = player.getUniqueId();
+        PlayerProfile original = originalNameProfiles.remove(id);
+        if (original == null || !player.isOnline()) return;
+        player.setPlayerProfile(original);
+        refreshPlayerForViewers(player);
+    }
+
+    private void refreshPlayerForViewers(Player player) {
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            if (viewer.equals(player)) continue;
+            viewer.hidePlayer(this, player);
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (viewer.isOnline() && player.isOnline()) viewer.showPlayer(this, player);
+            }, 2L);
+        }
+    }
+
     private void restorePresentation(Player p) {
         for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(p)) viewer.showPlayer(this, p);
+        restoreAliasProfile(p);
         p.setPlayerListName(p.getName());
         p.setDisplayName(p.getName());
         p.setCustomName(null);
@@ -252,13 +285,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
                     PlayerProfile changed = player.getPlayerProfile();
                     changed.setTextures(skinProfile.getTextures());
                     player.setPlayerProfile(changed);
-                    for (Player viewer : Bukkit.getOnlinePlayers()) {
-                        if (viewer.equals(player)) continue;
-                        viewer.hidePlayer(this, player);
-                        Bukkit.getScheduler().runTaskLater(this, () -> {
-                            if (viewer.isOnline() && player.isOnline()) viewer.showPlayer(this, player);
-                        }, 2L);
-                    }
+                    refreshPlayerForViewers(player);
                     player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
                 });
             } catch (Exception ex) {
