@@ -240,7 +240,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
                         .timeout(java.time.Duration.ofSeconds(8)).GET().build();
                 HttpResponse<String> response = httpClient.send(lookup, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() != 200) throw new IllegalStateException("Mojang API HTTP " + response.statusCode());
-                Matcher matcher = Pattern.compile("\\"id\\"\\s*:\\s*\\"([0-9a-fA-F]{32})\\"").matcher(response.body());
+                Matcher matcher = Pattern.compile("\"id\"\\s*:\\s*\"([0-9a-fA-F]{32})\"").matcher(response.body());
                 if (!matcher.find()) throw new IllegalStateException("Nie znaleziono UUID konta " + skinName);
                 String raw = matcher.group(1);
                 UUID skinUuid = UUID.fromString(raw.substring(0,8)+"-"+raw.substring(8,12)+"-"+raw.substring(12,16)+"-"+raw.substring(16,20)+"-"+raw.substring(20));
