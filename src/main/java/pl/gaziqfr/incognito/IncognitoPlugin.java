@@ -31,6 +31,8 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Set<UUID> active = new HashSet<>();
     private final Map<UUID, String> aliases = new HashMap<>();
     private final Map<UUID, String> selectedSkins = new HashMap<>();
+    private final Set<UUID> hiddenNames = new HashSet<>();
+    private final Set<UUID> hiddenSkins = new HashSet<>();
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -38,6 +40,9 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         for (Player p : Bukkit.getOnlinePlayers()) if (active.contains(p.getUniqueId())) {
             applyIncognito(p);
+        }
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            new IncognitoExpansion(this).register();
         }
         getLogger().info("Incognito by GaziqFr enabled.");
     }
@@ -49,6 +54,8 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
 
     private void loadState() {
         active.clear(); aliases.clear(); selectedSkins.clear();
+        for (String raw : getConfig().getStringList("data.hidden-names")) { try { hiddenNames.add(UUID.fromString(raw)); } catch (IllegalArgumentException ignored) {} }
+        for (String raw : getConfig().getStringList("data.hidden-skins")) { try { hiddenSkins.add(UUID.fromString(raw)); } catch (IllegalArgumentException ignored) {} }
         for (String raw : getConfig().getStringList("data.active")) {
             try { active.add(UUID.fromString(raw)); } catch (IllegalArgumentException ignored) {}
         }
@@ -66,6 +73,8 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
 
     private void saveState() {
         getConfig().set("data.active", active.stream().map(UUID::toString).toList());
+        getConfig().set("data.hidden-names", hiddenNames.stream().map(UUID::toString).toList());
+        getConfig().set("data.hidden-skins", hiddenSkins.stream().map(UUID::toString).toList());
         getConfig().set("data.aliases", null);
         getConfig().set("data.skins", null);
         aliases.forEach((id, name) -> getConfig().set("data.aliases." + id, name));
@@ -90,31 +99,50 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     }
 
     private void openMenu(Player p) {
-        FileConfiguration c = getConfig();
-        int size = Math.max(9, Math.min(54, c.getInt("gui.size", 27)));
-        size = ((size + 8) / 9) * 9;
-        Inventory inv = Bukkit.createInventory(null, size, msg(c.getString("gui.title", "&8Incognito")));
-        boolean on = active.contains(p.getUniqueId());
-        String path = on ? "gui.enabled-item" : "gui.disabled-item";
-        Material mat = Material.matchMaterial(c.getString(path + ".material", on ? "LIME_DYE" : "GRAY_DYE"));
-        ItemStack item = new ItemStack(mat == null ? Material.GRAY_DYE : mat);
+        Inventory inv = Bukkit.createInventory(null, 27, msg("&8Incognito"));
+        UUID id = p.getUniqueId();
+        inv.setItem(11, menuItem(Material.NAME_TAG, "&eUkryj swój nick",
+                hiddenNames.contains(id), "&7Status: ", "&7Twój nick: &f" + aliases.getOrDefault(id, p.getName())));
+        inv.setItem(15, menuItem(Material.ARMOR_STAND, "&eUkryj swój skin",
+                hiddenSkins.contains(id), "&7Status: ", "&7"));
+        p.openInventory(inv);
+    }
+
+    private ItemStack menuItem(Material material, String name, boolean enabled, String statusPrefix, String extra) {
+        ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(msg(c.getString(path + ".name", "&eIncognito")));
-            meta.setLore(c.getStringList(path + ".lore").stream().map(this::msg).toList());
+            meta.setDisplayName(msg(name));
+            meta.setLore(List.of(msg("&8» " + statusPrefix + (enabled ? "&aTAK" : "&cNIE")),
+                    msg("&8» " + extra), msg("&aKliknij LEWYM, aby przełączyć!")));
             item.setItemMeta(meta);
         }
-        inv.setItem(size / 2, item);
-        p.openInventory(inv);
+        return item;
     }
 
     @EventHandler public void onMenuClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
-        if (!e.getView().getTitle().equals(msg(getConfig().getString("gui.title", "&8Incognito")))) return;
+        if (!e.getView().getTitle().equals(msg("&8Incognito"))) return;
         e.setCancelled(true);
-        if (e.getRawSlot() != e.getView().getTopInventory().getSize() / 2) return;
-        if (active.contains(p.getUniqueId())) disable(p); else enable(p);
-        p.closeInventory();
+        UUID id = p.getUniqueId();
+        if (e.getRawSlot() == 11) {
+            if (!hiddenNames.add(id)) hiddenNames.remove(id);
+            if (hiddenNames.contains(id)) {
+                if (!active.contains(id)) enable(p);
+                else applyIncognito(p);
+            } else {
+                p.setPlayerListName(p.getName());
+                p.setDisplayName(p.getName());
+                p.setCustomName(null);
+                p.setCustomNameVisible(false);
+            }
+            saveState();
+            openMenu(p);
+        } else if (e.getRawSlot() == 15) {
+            if (!hiddenSkins.add(id)) hiddenSkins.remove(id);
+            saveState();
+            openMenu(p);
+        }
     }
 
     private void enable(Player p) {
@@ -143,14 +171,16 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         String alias = aliases.computeIfAbsent(id, key -> makeAlias());
         // Use the alias for the single real player-list entry. Do not ask
         // LibsDisguises to add a second fake tab entry.
-        hidden.setPlayerListName(msg("&7" + alias));
-        hidden.setDisplayName(alias);
+        if (hiddenNames.contains(id) || active.contains(id)) {
+            hidden.setPlayerListName(msg("&7" + alias));
+            hidden.setDisplayName(alias);
+        }
 
         // Every viewer, including operators and admins, receives the disguise.
         // Bukkit-native name masking: no LibsDisguises runtime dependency.
         // This changes the visible custom name and the single real TAB entry.
         hidden.setCustomName(alias);
-        hidden.setCustomNameVisible(true);
+        hidden.setCustomNameVisible(hiddenNames.contains(id));
     }
 
     private void restorePresentation(Player p) {
@@ -193,8 +223,12 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     @SuppressWarnings("deprecation")
     @EventHandler public void onChat(AsyncPlayerChatEvent e) {
         Player p = e.getPlayer();
-        if (active.contains(p.getUniqueId())) e.setFormat("<" + aliases.getOrDefault(p.getUniqueId(), "Anon") + "> %2$s");
+        if (active.contains(p.getUniqueId()) && hiddenNames.contains(p.getUniqueId())) e.setFormat("<" + aliases.getOrDefault(p.getUniqueId(), "Anon") + "> %2$s");
     }
+
+    public boolean isNameHidden(Player p) { return hiddenNames.contains(p.getUniqueId()); }
+    public boolean isSkinHidden(Player p) { return hiddenSkins.contains(p.getUniqueId()); }
+    public String getAlias(Player p) { return aliases.getOrDefault(p.getUniqueId(), p.getName()); }
 
     private String msg(String s) { return ChatColor.translateAlternateColorCodes('&', s == null ? "" : s); }
 }
