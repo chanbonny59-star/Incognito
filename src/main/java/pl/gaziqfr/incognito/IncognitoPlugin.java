@@ -21,6 +21,8 @@ import org.bukkit.scoreboard.Team;
 import org.bukkit.entity.Entity;
 import org.bukkit.Location;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
+import org.joml.Vector3f;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -74,8 +76,11 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         }
         for (String key : getConfig().getConfigurationSection("data.aliases") == null
                 ? Collections.<String>emptySet() : getConfig().getConfigurationSection("data.aliases").getKeys(false)) {
-            try { aliases.put(UUID.fromString(key), getConfig().getString("data.aliases." + key)); }
-            catch (IllegalArgumentException ignored) {}
+            try {
+                UUID id = UUID.fromString(key);
+                String alias = getConfig().getString("data.aliases." + key);
+                if (alias != null && !alias.startsWith("Anon_") && alias.matches("[A-Za-z0-9_]{3,16}")) aliases.put(id, alias);
+            } catch (IllegalArgumentException ignored) {}
         }
         for (String key : getConfig().getConfigurationSection("data.skins") == null
                 ? Collections.<String>emptySet() : getConfig().getConfigurationSection("data.skins").getKeys(false)) {
@@ -196,7 +201,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
 
     private void applyIncognito(Player hidden) {
         UUID id = hidden.getUniqueId();
-        String alias = aliases.computeIfAbsent(id, key -> makeAlias());
+        String alias = aliases.compute(id, (key, old) -> old == null || old.startsWith("Anon_") || !old.matches("[A-Za-z0-9_]{3,16}") ? makeAlias() : old);
         // Use the alias for the single real player-list entry. Do not ask
         // LibsDisguises to add a second fake tab entry.
         if (hiddenNames.contains(id) || active.contains(id)) {
@@ -239,11 +244,10 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
 
     private void showAliasAboveHead(Player player, String alias) {
         removeAliasDisplay(player);
-        // Keep the label separate from the player's passenger stack. A passenger
-        // TextDisplay is positioned around the head/eyes and clips into the model.
-        Location labelLocation = player.getLocation().add(0, 2.35, 0);
-        TextDisplay display = player.getWorld().spawn(labelLocation, TextDisplay.class, entity -> {
-            entity.setText(msg("&7" + alias));
+        // Attach the label as a passenger so the server keeps it in sync with
+        // movement. Never teleport a display every tick (that causes jitter).
+        TextDisplay display = player.getWorld().spawn(player.getLocation(), TextDisplay.class, entity -> {
+            entity.setText(msg("&f" + alias));
             entity.setBillboard(Display.Billboard.CENTER);
             entity.setSeeThrough(false);
             entity.setShadowed(true);
@@ -251,22 +255,14 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
             entity.setPersistent(false);
             entity.setInvulnerable(true);
             entity.setLineWidth(200);
+            entity.setTransformation(new Transformation(
+                    new Vector3f(0.0f, 1.65f, 0.0f),
+                    new org.joml.Quaternionf(),
+                    new Vector3f(1.0f, 1.0f, 1.0f),
+                    new org.joml.Quaternionf()));
         });
+        player.addPassenger(display);
         aliasDisplays.put(player.getUniqueId(), display.getUniqueId());
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(this, () -> {
-            if (!player.isOnline() || !hiddenNames.contains(player.getUniqueId())) {
-                removeAliasDisplay(player);
-                return;
-            }
-            Entity current = Bukkit.getEntity(display.getUniqueId());
-            if (current == null || !current.isValid()) {
-                removeAliasDisplay(player);
-                return;
-            }
-            Location target = player.getLocation().add(0, 2.35, 0);
-            current.teleport(target);
-        }, 1L, 1L);
-        displayTasks.put(player.getUniqueId(), task);
     }
 
     private void removeAliasDisplay(Player player) {
@@ -311,6 +307,14 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
                     PlayerProfile changed = player.getPlayerProfile();
                     changed.setTextures(skinProfile.getTextures());
                     player.setPlayerProfile(changed);
+                    // Re-send the updated player profile/entity to every viewer.
+                    for (Player viewer : Bukkit.getOnlinePlayers()) {
+                        if (viewer.equals(player)) continue;
+                        viewer.hidePlayer(this, player);
+                        Bukkit.getScheduler().runTaskLater(this, () -> {
+                            if (viewer.isOnline() && player.isOnline()) viewer.showPlayer(this, player);
+                        }, 2L);
+                    }
                     player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
                 }));
     }
