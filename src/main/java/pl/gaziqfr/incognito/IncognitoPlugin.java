@@ -18,6 +18,8 @@ import org.bukkit.entity.Display;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 import org.bukkit.entity.Entity;
+import org.bukkit.Location;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -40,6 +42,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Set<UUID> hiddenSkins = new HashSet<>();
     private final Map<UUID, UUID> aliasDisplays = new HashMap<>();
     private final Map<UUID, String> nameTeams = new HashMap<>();
+    private final Map<UUID, BukkitTask> displayTasks = new HashMap<>();
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -219,20 +222,39 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
 
     private void showAliasAboveHead(Player player, String alias) {
         removeAliasDisplay(player);
-        TextDisplay display = player.getWorld().spawn(player.getLocation(), TextDisplay.class, entity -> {
-            entity.setText(msg("&f" + alias));
+        // Keep the label separate from the player's passenger stack. A passenger
+        // TextDisplay is positioned around the head/eyes and clips into the model.
+        Location labelLocation = player.getLocation().add(0, 2.35, 0);
+        TextDisplay display = player.getWorld().spawn(labelLocation, TextDisplay.class, entity -> {
+            entity.setText(msg("&7" + alias));
             entity.setBillboard(Display.Billboard.CENTER);
             entity.setSeeThrough(false);
             entity.setShadowed(true);
             entity.setDefaultBackground(false);
             entity.setPersistent(false);
             entity.setInvulnerable(true);
+            entity.setLineWidth(200);
         });
-        player.addPassenger(display);
         aliasDisplays.put(player.getUniqueId(), display.getUniqueId());
+        BukkitTask task = Bukkit.getScheduler().runTaskTimer(this, () -> {
+            if (!player.isOnline() || !hiddenNames.contains(player.getUniqueId())) {
+                removeAliasDisplay(player);
+                return;
+            }
+            Entity current = Bukkit.getEntity(display.getUniqueId());
+            if (current == null || !current.isValid()) {
+                removeAliasDisplay(player);
+                return;
+            }
+            Location target = player.getLocation().add(0, 2.35, 0);
+            current.teleport(target);
+        }, 1L, 1L);
+        displayTasks.put(player.getUniqueId(), task);
     }
 
     private void removeAliasDisplay(Player player) {
+        BukkitTask task = displayTasks.remove(player.getUniqueId());
+        if (task != null) task.cancel();
         UUID displayId = aliasDisplays.remove(player.getUniqueId());
         if (displayId == null) return;
         Entity entity = Bukkit.getEntity(displayId);
