@@ -1,36 +1,34 @@
 # Incognito
 
-Tryb incognito dla Paper 1.21.x, Java 21.
+**Incognito** is a lightweight Paper plugin by GaziqFr for Minecraft 1.21+ (Java 21).
 
-**Autor:** GaziqFr  
-**Copyright:** © 2026 GaziqFr. All rights reserved.
+## Dependency
+No additional plugins are required. Incognito uses the Bukkit/Paper API only.
 
-## Funkcje
-- GUI: `/incognito`.
-- Komendy: `/incognito on`, `/incognito off`, `/incognito reload`.
-- Pseudonim na czacie, w player-liście i w disguise.
-- Losowy skin wybierany z listy `settings.random-skins`.
-- Wszyscy obserwatorzy, także administratorzy, otrzymują disguise.
-- Zapisywanie aktywnego stanu, pseudonimu i skina.
+## Current features
+- Toggle Incognito with `/incognito` or the GUI.
+- Random alias generation.
+- Alias displayed as the player's custom name above their character.
+- Alias in the single real TAB entry (no fake duplicate entry).
+- Alias in chat.
+- State, alias and selected skin choice are persisted across restarts.
 
-## Wymagania
-- Java 21
-- Paper 1.21.x (kompilacja z API 1.21.4)
-- Lib's Disguises 11.0.x oraz zależności wymagane przez tę wersję (w tym PacketEvents).
+## Current limitations
+The Bukkit-only implementation does **not** replace the player's actual GameProfile or skin texture. The configured random skin names are currently stored as selections but are not applied to the player. A full profile/skin disguise and packet-level self-disguise are not implemented yet.
 
-**Uwaga:** ten build nadal wymaga Lib's Disguises. Nie jest to jeszcze samodzielny, pojedynczy JAR. Nie instaluj go jako wersji standalone.
+## Commands
+- `/incognito` — open the toggle menu.
+- `/incognito on` — enable.
+- `/incognito off` — disable.
+- `/incognito reload` — reload configuration (admin permission).
 
-## Instalacja
-1. Zainstaluj kompatybilne Lib's Disguises i wymagane przez nie zależności.
-2. Zbuduj projekt: `mvn clean verify`.
-3. Skopiuj `target/Incognito.jar` do folderu `plugins`.
-4. Uruchom serwer.
+## Permissions
+- `incognito.use` — default: true.
+- `incognito.admin` — default: op.
 
-## Ograniczenia
-Disguise zmienia prezentację postaci po stronie klienta, ale nie zmienia UUID konta ani danych uwierzytelniających. Inne pluginy mogą nadal identyfikować gracza po UUID. Zgodność należy sprawdzić na konkretnej wersji Paper i Lib's Disguises.
+## Build
+```bash
+mvn --batch-mode clean verify
+```
 
-## Permisje
-- `incognito.use` — korzystanie z trybu (domyślnie wszyscy).
-- `incognito.admin` — przeładowanie konfiguracji (domyślnie OP).
-
-Copyright (c) 2026 GaziqFr. All rights reserved.
+The output JAR is `target/Incognito.jar`.
