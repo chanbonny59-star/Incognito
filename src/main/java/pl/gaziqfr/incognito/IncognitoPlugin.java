@@ -138,6 +138,8 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
                 if (!active.contains(id)) enable(p);
                 else applyIncognito(p);
             } else {
+                removeAliasDisplay(p);
+                restoreVanillaNametag(p);
                 p.setPlayerListName(p.getName());
                 p.setDisplayName(p.getName());
                 p.setCustomName(null);
