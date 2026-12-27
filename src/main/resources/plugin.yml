@@ -2,7 +2,7 @@ name: Incognito
 version: 1.3.0
 main: pl.gaziqfr.incognito.IncognitoPlugin
 api-version: '1.21'
-softdepend: [PlaceholderAPI]
+softdepend: [PlaceholderAPI, SkinsRestorer]
 author: GaziqFr
 commands:
   incognito:
