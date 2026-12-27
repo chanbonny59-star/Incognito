@@ -2,12 +2,35 @@
 settings:
   hide-player: true
   nickname-length: 8
-  # Nazwy kont Minecraft, z których losowany jest skin.
-  # Zmień listę na dowolne istniejące nicki z publicznymi skinami.
+  # Publiczne konta z katalogu skinów NameMC.
+  # Plugin losuje jedno z nich i pobiera oficjalne tekstury z Mojang API.
   random-skins:
-    - "Notch"
-    - "jeb_"
-    - "Dinnerbone"
+    - "fruitberries"
+    - "sweetily"
+    - "mutya660"
+    - "cakemello"
+    - "onlyfwns_"
+    - "rvad"
+    - "Slimezzss"
+    - "9thxev"
+    - "Dark1nfinity"
+    - "use0"
+    - "yMiau"
+    - "edoll"
+    - "alexasaysomethin"
+    - "luvcie"
+    - "Agussk"
+    - "kittomi"
+    - "imworthless"
+    - "OhKillemRaul"
+    - "lsbu"
+    - "Jolwza"
+    - "entrapper"
+    - "seohyeS2"
+    - "w1hhsxz"
+    - "Tofuwe"
+    - "ItzWhitez"
+    - "SizArts"
 gui:
   title: "&8Incognito"
   size: 27
