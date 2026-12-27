@@ -1,6 +1,5 @@
 # Incognito - Copyright (c) 2026 GaziqFr
 settings:
-  bypass-permission: "incognito.admin"
   hide-player: true
   nickname-length: 8
   # Nazwy kont Minecraft, z których losowany jest skin.
