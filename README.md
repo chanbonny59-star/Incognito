@@ -8,29 +8,29 @@ Tryb incognito dla Paper 1.21.x, Java 21.
 ## Funkcje
 - GUI: `/incognito`.
 - Komendy: `/incognito on`, `/incognito off`, `/incognito reload`.
-- Losowy nick nad głową, w TAB-ie i na czacie.
-- Losowy skin z listy `settings.random-skins` przez LibsDisguises.
-- Administratorzy z `incognito.admin` widzą prawdziwy nick i wygląd.
-- Zapis stanu, pseudonimu i wybranego skina w configu przy wyjściu.
+- Pseudonim na czacie, w player-liście i w disguise.
+- Losowy skin wybierany z listy `settings.random-skins`.
+- Wszyscy obserwatorzy, także administratorzy, otrzymują disguise.
+- Zapisywanie aktywnego stanu, pseudonimu i skina.
 
 ## Wymagania
 - Java 21
 - Paper 1.21.x (kompilacja z API 1.21.4)
-- Lib's Disguises 11.0.x oraz jego wymagany PacketEvents, w wersji zgodnej z serwerem
+- Lib's Disguises 11.0.x oraz zależności wymagane przez tę wersję (w tym PacketEvents).
+
+**Uwaga:** ten build nadal wymaga Lib's Disguises. Nie jest to jeszcze samodzielny, pojedynczy JAR. Nie instaluj go jako wersji standalone.
 
 ## Instalacja
-1. Zainstaluj wymagane pluginy Lib's Disguises wraz z zależnościami wskazanymi przez ich autorów.
-2. Zbuduj projekt: `mvn clean package`.
+1. Zainstaluj kompatybilne Lib's Disguises i wymagane przez nie zależności.
+2. Zbuduj projekt: `mvn clean verify`.
 3. Skopiuj `target/Incognito.jar` do folderu `plugins`.
 4. Uruchom serwer.
 
-## Ważne
-Lib's Disguises odpowiada za podmianę nazwy i skina w pakietach widocznych dla klientów. Incognito kieruje disguise do zwykłych graczy, a graczy z `incognito.admin` wyłącza z listy odbiorców disguise, aby widzieli oryginalną postać. Wymaga to testu na dokładnej wersji Paper i Lib's Disguises używanej na serwerze.
-
-Pseudonim maskuje wygląd/nazwę wyświetlaną w kliencie, ale nie zmienia UUID konta ani danych uwierzytelniających. Inne pluginy mogą nadal identyfikować gracza po UUID.
+## Ograniczenia
+Disguise zmienia prezentację postaci po stronie klienta, ale nie zmienia UUID konta ani danych uwierzytelniających. Inne pluginy mogą nadal identyfikować gracza po UUID. Zgodność należy sprawdzić na konkretnej wersji Paper i Lib's Disguises.
 
 ## Permisje
 - `incognito.use` — korzystanie z trybu (domyślnie wszyscy).
-- `incognito.admin` — widzi prawdziwą postać graczy w incognito i może przeładować config (domyślnie OP).
+- `incognito.admin` — przeładowanie konfiguracji (domyślnie OP).
 
 Copyright (c) 2026 GaziqFr. All rights reserved.
