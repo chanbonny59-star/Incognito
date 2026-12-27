@@ -13,6 +13,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
+import com.destroystokyo.paper.profile.PlayerProfile;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.scoreboard.Scoreboard;
@@ -43,6 +44,8 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Map<UUID, UUID> aliasDisplays = new HashMap<>();
     private final Map<UUID, String> nameTeams = new HashMap<>();
     private final Map<UUID, BukkitTask> displayTasks = new HashMap<>();
+    private final Map<UUID, PlayerProfile> originalProfiles = new HashMap<>();
+    private final Set<UUID> skinRequests = new HashSet<>();
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -58,7 +61,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
-        for (Player p : Bukkit.getOnlinePlayers()) restorePresentation(p);
+        for (Player p : Bukkit.getOnlinePlayers()) { restorePresentation(p); restoreSkin(p); }
         saveState();
     }
 
@@ -151,7 +154,17 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
             saveState();
             openMenu(p);
         } else if (e.getRawSlot() == 15) {
-            if (!hiddenSkins.add(id)) hiddenSkins.remove(id);
+            if (!hiddenSkins.add(id)) {
+                hiddenSkins.remove(id);
+                restoreSkin(p);
+                p.sendMessage(msg("&ePrzywrócono poprzedni skin."));
+            } else {
+                if (!active.contains(id)) {
+                    active.add(id);
+                    aliases.putIfAbsent(id, makeAlias());
+                }
+                applyRandomSkin(p);
+            }
             saveState();
             openMenu(p);
         }
@@ -173,7 +186,10 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         if (!active.remove(id)) { p.sendMessage(msg("&eIncognito jest już wyłączone.")); return; }
         aliases.remove(id);
         selectedSkins.remove(id);
+        hiddenNames.remove(id);
+        hiddenSkins.remove(id);
         restorePresentation(p);
+        restoreSkin(p);
         saveState();
         p.sendMessage(msg("&cWyłączono Incognito."));
     }
@@ -190,6 +206,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
 
         // Hide the vanilla nametag through a scoreboard team, then attach
         // a TextDisplay passenger that renders the alias above the player's head.
+        if (hiddenSkins.contains(id)) applyRandomSkin(hidden);
         if (hiddenNames.contains(id)) {
             hideVanillaNametag(hidden);
             showAliasAboveHead(hidden, alias);
@@ -271,6 +288,40 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         p.setCustomNameVisible(false);
     }
 
+
+    private void applyRandomSkin(Player player) {
+        UUID id = player.getUniqueId();
+        if (!skinRequests.add(id)) return;
+        String skinName = selectedSkins.computeIfAbsent(id, key -> chooseSkin());
+        if (skinName == null || skinName.isBlank()) {
+            skinRequests.remove(id);
+            player.sendMessage(msg("&cBrak nicków skinów w settings.random-skins."));
+            return;
+        }
+        originalProfiles.putIfAbsent(id, player.getPlayerProfile());
+        Bukkit.createProfile(skinName).update().whenComplete((skinProfile, error) ->
+                Bukkit.getScheduler().runTask(this, () -> {
+                    skinRequests.remove(id);
+                    if (!player.isOnline() || !hiddenSkins.contains(id)) return;
+                    if (error != null || skinProfile == null || !skinProfile.hasTextures()) {
+                        getLogger().warning("Nie udało się pobrać skina dla " + skinName + ": " + error);
+                        player.sendMessage(msg("&cNie udało się pobrać skina: &f" + skinName));
+                        return;
+                    }
+                    PlayerProfile changed = player.getPlayerProfile();
+                    changed.setTextures(skinProfile.getTextures());
+                    player.setPlayerProfile(changed);
+                    player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
+                }));
+    }
+
+    private void restoreSkin(Player player) {
+        UUID id = player.getUniqueId();
+        PlayerProfile original = originalProfiles.remove(id);
+        skinRequests.remove(id);
+        if (original != null && player.isOnline()) player.setPlayerProfile(original);
+    }
+
     private String chooseSkin() {
         List<String> pool = getConfig().getStringList("settings.random-skins");
         if (pool.isEmpty()) return null;
@@ -282,16 +333,12 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         String[] firstNames = {
                 "Spoconymaciek", "Koxu", "Mati", "Kubson", "Pawel", "Kacper",
                 "Szymek", "Milosz", "Wojtek", "Bartek", "Franek", "Oskar",
-                "Minecraftowy", "Zielony", "Cichy", " szybki", "Nocny",
-                "Krecik", "Bananowy", "Nieogar"
+                "Minecraftowy", "Zielony", "Cichy", "Szybki", "Nocny",
+                "Krecik", "Bananowy", "Nieogar", "ProMati", "Mroczny"
         };
-        String[] suffixes = {"", "", "", "_056", "_123", "_007", "_PL", "_YT", "ek", "u"};
-        String base = firstNames[ThreadLocalRandom.current().nextInt(firstNames.length)].trim();
-        String suffix = suffixes[ThreadLocalRandom.current().nextInt(suffixes.length)];
-        String digits = String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
-        String candidate = base + (suffix.isEmpty() ? "_" + digits : suffix);
-        if (candidate.length() > 16) candidate = candidate.substring(0, 16);
-        return candidate;
+        String base = firstNames[ThreadLocalRandom.current().nextInt(firstNames.length)];
+        String candidate = base + "_" + String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
+        return candidate.length() <= 16 ? candidate : candidate.substring(0, 16);
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent e) {
