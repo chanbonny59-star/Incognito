@@ -3,7 +3,6 @@ version: 1.3.0
 main: pl.gaziqfr.incognito.IncognitoPlugin
 api-version: '1.21'
 author: GaziqFr
-depend: [LibsDisguises]
 commands:
   incognito:
     description: Otwiera menu trybu incognito.
