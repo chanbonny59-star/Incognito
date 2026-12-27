@@ -80,8 +80,12 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         }
         for (String key : getConfig().getConfigurationSection("data.skins") == null
                 ? Collections.<String>emptySet() : getConfig().getConfigurationSection("data.skins").getKeys(false)) {
-            try { selectedSkins.put(UUID.fromString(key), getConfig().getString("data.skins." + key)); }
-            catch (IllegalArgumentException ignored) {}
+            try {
+                String savedSkin = getConfig().getString("data.skins." + key);
+                if (savedSkin != null && !Set.of("Dinnerbone", "Notch", "jeb_").contains(savedSkin)) {
+                    selectedSkins.put(UUID.fromString(key), savedSkin);
+                }
+            } catch (IllegalArgumentException ignored) {}
         }
     }
 
@@ -305,9 +309,22 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         if (original != null && player.isOnline()) player.setPlayerProfile(original);
     }
 
+    private static final List<String> NAMEMC_SKINS = List.of(
+            "fruitberries", "sweetily", "mutya660", "cakemello", "onlyfwns_",
+            "rvad", "Slimezzss", "9thxev", "Dark1nfinity", "use0", "yMiau",
+            "edoll", "alexasaysomethin", "luvcie", "Agussk", "kittomi",
+            "imworthless", "OhKillemRaul", "lsbu", "Jolwza", "entrapper",
+            "seohyeS2", "w1hhsxz", "Tofuwe", "ItzWhitez", "SizArts"
+    );
+
     private String chooseSkin() {
-        List<String> pool = getConfig().getStringList("settings.random-skins");
-        if (pool.isEmpty()) return null;
+        // Prefer public player accounts listed in NameMC's skin catalog.
+        // Ignore legacy defaults that may not expose a public skin.
+        List<String> pool = getConfig().getStringList("settings.random-skins").stream()
+                .filter(name -> name != null && name.matches("[A-Za-z0-9_]{3,16}"))
+                .filter(name -> !Set.of("Dinnerbone", "Notch", "jeb_").contains(name))
+                .toList();
+        if (pool.isEmpty()) pool = NAMEMC_SKINS;
         return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
     }
 
