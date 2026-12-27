@@ -260,52 +260,52 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         if (!skinRequests.add(id)) return;
         originalProfiles.putIfAbsent(id, player.getPlayerProfile());
 
-        // Never trust a username just because it appears in the configured pool.
-        // Resolve each account through Mojang and accept it only if its profile
-        // actually contains public texture data. Invalid/private/no-skin accounts
-        // are skipped automatically until a usable skin is found.
         List<String> candidates = new ArrayList<>(getConfig().getStringList("settings.random-skins"));
         if (candidates.isEmpty()) candidates.addAll(NAMEMC_SKINS);
         Collections.shuffle(candidates);
+
+        // Let Paper resolve the username and fetch its official profile/texture.
+        // This avoids our separate direct call to api.mojang.com for UUID lookup.
         Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
             String selectedName = null;
             PlayerProfile selectedProfile = null;
+            String lastError = "Brak profilu z publicznym skinem.";
             List<String> attempted = new ArrayList<>();
+
             for (String candidate : candidates) {
                 if (candidate == null || !candidate.matches("[A-Za-z0-9_]{3,16}")) continue;
                 attempted.add(candidate);
                 try {
-                    HttpRequest lookup = HttpRequest.newBuilder()
-                            .uri(URI.create("https://api.mojang.com/users/profiles/minecraft/" + candidate))
-                            .timeout(java.time.Duration.ofSeconds(8)).GET().build();
-                    HttpResponse<String> response = httpClient.send(lookup, HttpResponse.BodyHandlers.ofString());
-                    if (response.statusCode() != 200) continue;
-                    Matcher matcher = Pattern.compile("\"id\"\\s*:\\s*\"([0-9a-fA-F]{32})\"").matcher(response.body());
-                    if (!matcher.find()) continue;
-                    String raw = matcher.group(1);
-                    UUID skinUuid = UUID.fromString(raw.substring(0,8)+"-"+raw.substring(8,12)+"-"+raw.substring(12,16)+"-"+raw.substring(16,20)+"-"+raw.substring(20));
-                    PlayerProfile profile = Bukkit.createProfile(skinUuid, candidate).update().join();
-                    if (profile != null && profile.hasTextures()) {
+                    PlayerProfile profile = Bukkit.createProfile(null, candidate).update().join();
+                    if (profile != null && profile.hasTextures()
+                            && profile.getTextures().getSkin() != null) {
                         selectedName = candidate;
                         selectedProfile = profile;
                         break;
                     }
+                    lastError = "Profil nie zawiera publicznej tekstury skina.";
                 } catch (Exception ex) {
-                    getLogger().fine("Pomijam skin " + candidate + ": " + ex.getMessage());
+                    Throwable cause = ex;
+                    while (cause.getCause() != null) cause = cause.getCause();
+                    lastError = cause.getClass().getSimpleName() + ": " + cause.getMessage();
+                    getLogger().fine("Pomijam skin " + candidate + ": " + lastError);
                 }
             }
 
             final String skinName = selectedName;
             final PlayerProfile skinProfile = selectedProfile;
+            final String error = lastError;
             Bukkit.getScheduler().runTask(this, () -> {
                 skinRequests.remove(id);
                 if (!player.isOnline() || !hiddenSkins.contains(id)) return;
                 if (skinProfile == null) {
                     selectedSkins.remove(id);
-                    player.sendMessage(msg("&cNie znaleziono publicznego skina. Sprawdź połączenie z Mojang API."));
-                    getLogger().warning("Nie znaleziono żadnego publicznego skina. Sprawdzono: " + attempted);
+                    player.sendMessage(msg("&cNie znaleziono publicznego skina. Ostatni błąd: &7" + error));
+                    getLogger().warning("Nie znaleziono publicznego skina dla " + player.getName()
+                            + ". Sprawdzono konta: " + attempted + ". Ostatni błąd: " + error);
                     return;
                 }
+
                 selectedSkins.put(id, skinName);
                 PlayerProfile changed = player.getPlayerProfile();
                 changed.setTextures(skinProfile.getTextures());
