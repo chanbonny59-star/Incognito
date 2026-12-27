@@ -178,8 +178,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         UUID id = p.getUniqueId();
         if (!active.add(id)) { p.sendMessage(msg("&eIncognito jest już włączone.")); return; }
         aliases.put(id, makeAlias());
-        String skin = chooseSkin();
-        if (skin != null) selectedSkins.put(id, skin);
+        selectedSkins.remove(id);
         applyIncognito(p);
         saveState();
         p.sendMessage(msg("&aWłączono Incognito. Twój pseudonim: &f" + aliases.get(id)));
@@ -259,46 +258,62 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private void applyRandomSkin(Player player) {
         UUID id = player.getUniqueId();
         if (!skinRequests.add(id)) return;
-        String skinName = selectedSkins.computeIfAbsent(id, key -> chooseSkin());
-        if (skinName == null || skinName.isBlank()) {
-            skinRequests.remove(id);
-            player.sendMessage(msg("&cBrak nicków skinów w settings.random-skins."));
-            return;
-        }
         originalProfiles.putIfAbsent(id, player.getPlayerProfile());
 
-        // Paper's createProfile(name) does not resolve a Mojang username to its
-        // account UUID. Resolve the name first, then update the UUID-backed profile
-        // to obtain the official signed skin texture.
+        // Never trust a username just because it appears in the configured pool.
+        // Resolve each account through Mojang and accept it only if its profile
+        // actually contains public texture data. Invalid/private/no-skin accounts
+        // are skipped automatically until a usable skin is found.
+        List<String> candidates = new ArrayList<>(getConfig().getStringList("settings.random-skins"));
+        if (candidates.isEmpty()) candidates.addAll(NAMEMC_SKINS);
+        Collections.shuffle(candidates);
         Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
-            try {
-                HttpRequest lookup = HttpRequest.newBuilder()
-                        .uri(URI.create("https://api.mojang.com/users/profiles/minecraft/" + skinName))
-                        .timeout(java.time.Duration.ofSeconds(8)).GET().build();
-                HttpResponse<String> response = httpClient.send(lookup, HttpResponse.BodyHandlers.ofString());
-                if (response.statusCode() != 200) throw new IllegalStateException("Mojang API HTTP " + response.statusCode());
-                Matcher matcher = Pattern.compile("\"id\"\\s*:\\s*\"([0-9a-fA-F]{32})\"").matcher(response.body());
-                if (!matcher.find()) throw new IllegalStateException("Nie znaleziono UUID konta " + skinName);
-                String raw = matcher.group(1);
-                UUID skinUuid = UUID.fromString(raw.substring(0,8)+"-"+raw.substring(8,12)+"-"+raw.substring(12,16)+"-"+raw.substring(16,20)+"-"+raw.substring(20));
-                PlayerProfile skinProfile = Bukkit.createProfile(skinUuid, skinName).update().join();
-                if (skinProfile == null || !skinProfile.hasTextures()) throw new IllegalStateException("Konto nie ma publicznego skina");
-                Bukkit.getScheduler().runTask(this, () -> {
-                    skinRequests.remove(id);
-                    if (!player.isOnline() || !hiddenSkins.contains(id)) return;
-                    PlayerProfile changed = player.getPlayerProfile();
-                    changed.setTextures(skinProfile.getTextures());
-                    player.setPlayerProfile(changed);
-                    refreshPlayerForViewers(player);
-                    player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
-                });
-            } catch (Exception ex) {
-                Bukkit.getScheduler().runTask(this, () -> {
-                    skinRequests.remove(id);
-                    if (player.isOnline()) player.sendMessage(msg("&cNie udało się pobrać skina " + skinName + ": " + ex.getMessage()));
-                });
-                getLogger().warning("Skin lookup failed for " + skinName + ": " + ex.getMessage());
+            String selectedName = null;
+            PlayerProfile selectedProfile = null;
+            List<String> attempted = new ArrayList<>();
+            for (String candidate : candidates) {
+                if (candidate == null || !candidate.matches("[A-Za-z0-9_]{3,16}")) continue;
+                attempted.add(candidate);
+                try {
+                    HttpRequest lookup = HttpRequest.newBuilder()
+                            .uri(URI.create("https://api.mojang.com/users/profiles/minecraft/" + candidate))
+                            .timeout(java.time.Duration.ofSeconds(8)).GET().build();
+                    HttpResponse<String> response = httpClient.send(lookup, HttpResponse.BodyHandlers.ofString());
+                    if (response.statusCode() != 200) continue;
+                    Matcher matcher = Pattern.compile("\\"id\\"\\s*:\\s*\\"([0-9a-fA-F]{32})\\"").matcher(response.body());
+                    if (!matcher.find()) continue;
+                    String raw = matcher.group(1);
+                    UUID skinUuid = UUID.fromString(raw.substring(0,8)+"-"+raw.substring(8,12)+"-"+raw.substring(12,16)+"-"+raw.substring(16,20)+"-"+raw.substring(20));
+                    PlayerProfile profile = Bukkit.createProfile(skinUuid, candidate).update().join();
+                    if (profile != null && profile.hasTextures()) {
+                        selectedName = candidate;
+                        selectedProfile = profile;
+                        break;
+                    }
+                } catch (Exception ex) {
+                    getLogger().fine("Pomijam skin " + candidate + ": " + ex.getMessage());
+                }
             }
+
+            final String skinName = selectedName;
+            final PlayerProfile skinProfile = selectedProfile;
+            Bukkit.getScheduler().runTask(this, () -> {
+                skinRequests.remove(id);
+                if (!player.isOnline() || !hiddenSkins.contains(id)) return;
+                if (skinProfile == null) {
+                    selectedSkins.remove(id);
+                    player.sendMessage(msg("&cNie znaleziono publicznego skina. Sprawdź połączenie z Mojang API."));
+                    getLogger().warning("Nie znaleziono żadnego publicznego skina. Sprawdzono: " + attempted);
+                    return;
+                }
+                selectedSkins.put(id, skinName);
+                PlayerProfile changed = player.getPlayerProfile();
+                changed.setTextures(skinProfile.getTextures());
+                player.setPlayerProfile(changed);
+                refreshPlayerForViewers(player);
+                saveState();
+                player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
+            });
         });
     }
 
