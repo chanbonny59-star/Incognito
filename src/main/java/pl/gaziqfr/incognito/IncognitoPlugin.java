@@ -278,11 +278,20 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     }
 
     private String makeAlias() {
-        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        int len = Math.max(5, Math.min(12, getConfig().getInt("settings.nickname-length", 8)));
-        StringBuilder out = new StringBuilder("Anon_");
-        for (int i = 0; i < len; i++) out.append(chars.charAt(ThreadLocalRandom.current().nextInt(chars.length())));
-        return out.toString();
+        // Human-looking Polish-style aliases, similar to Spoconymaciek_056.
+        String[] firstNames = {
+                "Spoconymaciek", "Koxu", "Mati", "Kubson", "Pawel", "Kacper",
+                "Szymek", "Milosz", "Wojtek", "Bartek", "Franek", "Oskar",
+                "Minecraftowy", "Zielony", "Cichy", " szybki", "Nocny",
+                "Krecik", "Bananowy", "Nieogar"
+        };
+        String[] suffixes = {"", "", "", "_056", "_123", "_007", "_PL", "_YT", "ek", "u"};
+        String base = firstNames[ThreadLocalRandom.current().nextInt(firstNames.length)].trim();
+        String suffix = suffixes[ThreadLocalRandom.current().nextInt(suffixes.length)];
+        String digits = String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
+        String candidate = base + (suffix.isEmpty() ? "_" + digits : suffix);
+        if (candidate.length() > 16) candidate = candidate.substring(0, 16);
+        return candidate;
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent e) {
