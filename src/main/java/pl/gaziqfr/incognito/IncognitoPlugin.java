@@ -27,6 +27,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Set<UUID> active = new HashSet<>();
@@ -36,6 +42,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Set<UUID> hiddenSkins = new HashSet<>();
     private final Map<UUID, PlayerProfile> originalProfiles = new HashMap<>();
     private final Set<UUID> skinRequests = new HashSet<>();
+    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -222,19 +229,29 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
             return;
         }
         originalProfiles.putIfAbsent(id, player.getPlayerProfile());
-        Bukkit.createProfile(skinName).update().whenComplete((skinProfile, error) ->
+
+        // Paper's createProfile(name) does not resolve a Mojang username to its
+        // account UUID. Resolve the name first, then update the UUID-backed profile
+        // to obtain the official signed skin texture.
+        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+            try {
+                HttpRequest lookup = HttpRequest.newBuilder()
+                        .uri(URI.create("https://api.mojang.com/users/profiles/minecraft/" + skinName))
+                        .timeout(java.time.Duration.ofSeconds(8)).GET().build();
+                HttpResponse<String> response = httpClient.send(lookup, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != 200) throw new IllegalStateException("Mojang API HTTP " + response.statusCode());
+                Matcher matcher = Pattern.compile("\\"id\\"\\s*:\\s*\\"([0-9a-fA-F]{32})\\"").matcher(response.body());
+                if (!matcher.find()) throw new IllegalStateException("Nie znaleziono UUID konta " + skinName);
+                String raw = matcher.group(1);
+                UUID skinUuid = UUID.fromString(raw.substring(0,8)+"-"+raw.substring(8,12)+"-"+raw.substring(12,16)+"-"+raw.substring(16,20)+"-"+raw.substring(20));
+                PlayerProfile skinProfile = Bukkit.createProfile(skinUuid, skinName).update().join();
+                if (skinProfile == null || !skinProfile.hasTextures()) throw new IllegalStateException("Konto nie ma publicznego skina");
                 Bukkit.getScheduler().runTask(this, () -> {
                     skinRequests.remove(id);
                     if (!player.isOnline() || !hiddenSkins.contains(id)) return;
-                    if (error != null || skinProfile == null || !skinProfile.hasTextures()) {
-                        getLogger().warning("Nie udało się pobrać skina dla " + skinName + ": " + error);
-                        player.sendMessage(msg("&cNie udało się pobrać skina: &f" + skinName));
-                        return;
-                    }
                     PlayerProfile changed = player.getPlayerProfile();
                     changed.setTextures(skinProfile.getTextures());
                     player.setPlayerProfile(changed);
-                    // Re-send the updated player profile/entity to every viewer.
                     for (Player viewer : Bukkit.getOnlinePlayers()) {
                         if (viewer.equals(player)) continue;
                         viewer.hidePlayer(this, player);
@@ -243,7 +260,15 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
                         }, 2L);
                     }
                     player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
-                }));
+                });
+            } catch (Exception ex) {
+                Bukkit.getScheduler().runTask(this, () -> {
+                    skinRequests.remove(id);
+                    if (player.isOnline()) player.sendMessage(msg("&cNie udało się pobrać skina " + skinName + ": " + ex.getMessage()));
+                });
+                getLogger().warning("Skin lookup failed for " + skinName + ": " + ex.getMessage());
+            }
+        });
     }
 
     private void restoreSkin(Player player) {
