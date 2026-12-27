@@ -148,12 +148,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         hidden.setPlayerListName(msg("&7" + alias));
         hidden.setDisplayName(alias);
 
-        String bypassPermission = getConfig().getString("settings.bypass-permission", "incognito.admin");
-        List<? extends Player> admins = Bukkit.getOnlinePlayers().stream()
-                .filter(viewer -> !viewer.equals(hidden))
-                .filter(viewer -> viewer.hasPermission(bypassPermission))
-                .toList();
-
+        // Every viewer, including operators and admins, receives the disguise.
         DisguiseAPI.undisguiseToAll(hidden);
         PlayerDisguise disguise = new PlayerDisguise(alias);
         String skin = selectedSkins.getOrDefault(id, hidden.getName());
@@ -163,7 +158,7 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         // The real Bukkit tab entry above already carries the alias.
         // Enabling LibsDisguises tab display creates a duplicate entry.
         disguise.setViewSelfDisguise(true);
-        DisguiseAPI.disguiseIgnorePlayers(hidden, disguise, admins);
+        DisguiseAPI.disguiseToAll(hidden, disguise);
         // Explicitly refresh the self-view after the disguise has started.
         Bukkit.getScheduler().runTask(this, () -> {
             if (hidden.isOnline() && active.contains(id)) {
@@ -196,7 +191,6 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     @EventHandler public void onJoin(PlayerJoinEvent e) {
         Player joining = e.getPlayer();
         Bukkit.getScheduler().runTaskLater(this, () -> {
-            String bypass = getConfig().getString("settings.bypass-permission", "incognito.admin");
             for (Player hidden : Bukkit.getOnlinePlayers()) {
                 if (!hidden.equals(joining) && active.contains(hidden.getUniqueId())) applyIncognito(hidden);
             }
