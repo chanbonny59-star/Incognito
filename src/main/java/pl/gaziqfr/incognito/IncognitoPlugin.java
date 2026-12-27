@@ -6,8 +6,6 @@ package pl.gaziqfr.incognito;
  * All rights reserved.
  */
 
-import me.libraryaddict.disguise.DisguiseAPI;
-import me.libraryaddict.disguise.disguisetypes.PlayerDisguise;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -149,29 +147,18 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         hidden.setDisplayName(alias);
 
         // Every viewer, including operators and admins, receives the disguise.
-        DisguiseAPI.undisguiseToAll(hidden);
-        PlayerDisguise disguise = new PlayerDisguise(alias);
-        String skin = selectedSkins.getOrDefault(id, hidden.getName());
-        disguise.setSkin(skin);
-        disguise.setName(alias);
-        disguise.setNameVisible(true);
-        // The real Bukkit tab entry above already carries the alias.
-        // Enabling LibsDisguises tab display creates a duplicate entry.
-        disguise.setViewSelfDisguise(true);
-        DisguiseAPI.disguiseToAll(hidden, disguise);
-        // Explicitly refresh the self-view after the disguise has started.
-        Bukkit.getScheduler().runTask(this, () -> {
-            if (hidden.isOnline() && active.contains(id)) {
-                DisguiseAPI.setViewDisguiseToggled(hidden, true);
-            }
-        });
+        // Bukkit-native name masking: no LibsDisguises runtime dependency.
+        // This changes the visible custom name and the single real TAB entry.
+        hidden.setCustomName(alias);
+        hidden.setCustomNameVisible(true);
     }
 
     private void restorePresentation(Player p) {
-        DisguiseAPI.undisguiseToAll(p);
         for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(p)) viewer.showPlayer(this, p);
         p.setPlayerListName(p.getName());
         p.setDisplayName(p.getName());
+        p.setCustomName(null);
+        p.setCustomNameVisible(false);
     }
 
     private String chooseSkin() {
