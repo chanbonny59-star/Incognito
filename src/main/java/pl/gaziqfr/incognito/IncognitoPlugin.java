@@ -13,6 +13,11 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
+import org.bukkit.entity.Entity;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -33,6 +38,8 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Map<UUID, String> selectedSkins = new HashMap<>();
     private final Set<UUID> hiddenNames = new HashSet<>();
     private final Set<UUID> hiddenSkins = new HashSet<>();
+    private final Map<UUID, UUID> aliasDisplays = new HashMap<>();
+    private final Map<UUID, String> nameTeams = new HashMap<>();
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -176,15 +183,64 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
             hidden.setDisplayName(alias);
         }
 
-        // Every viewer, including operators and admins, receives the disguise.
-        // Bukkit-native name masking: no LibsDisguises runtime dependency.
-        // This changes the visible custom name and the single real TAB entry.
-        hidden.setCustomName(alias);
-        hidden.setCustomNameVisible(hiddenNames.contains(id));
+        // Hide the vanilla nametag through a scoreboard team, then attach
+        // a TextDisplay passenger that renders the alias above the player's head.
+        if (hiddenNames.contains(id)) {
+            hideVanillaNametag(hidden);
+            showAliasAboveHead(hidden, alias);
+        } else {
+            removeAliasDisplay(hidden);
+            restoreVanillaNametag(hidden);
+        }
+    }
+
+
+    private void hideVanillaNametag(Player player) {
+        Scoreboard board = Bukkit.getScoreboardManager().getMainScoreboard();
+        String teamName = "inc_" + player.getUniqueId().toString().replace("-", "").substring(0, 12);
+        Team team = board.getTeam(teamName);
+        if (team == null) team = board.registerNewTeam(teamName);
+        team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+        if (!team.hasEntry(player.getName())) team.addEntry(player.getName());
+        nameTeams.put(player.getUniqueId(), teamName);
+    }
+
+    private void restoreVanillaNametag(Player player) {
+        String teamName = nameTeams.remove(player.getUniqueId());
+        if (teamName == null) teamName = "inc_" + player.getUniqueId().toString().replace("-", "").substring(0, 12);
+        Team team = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(teamName);
+        if (team != null) {
+            team.removeEntry(player.getName());
+            if (team.getEntries().isEmpty()) team.unregister();
+        }
+    }
+
+    private void showAliasAboveHead(Player player, String alias) {
+        removeAliasDisplay(player);
+        TextDisplay display = player.getWorld().spawn(player.getLocation(), TextDisplay.class, entity -> {
+            entity.setText(msg("&f" + alias));
+            entity.setBillboard(Display.Billboard.CENTER);
+            entity.setSeeThrough(false);
+            entity.setShadowed(true);
+            entity.setDefaultBackground(false);
+            entity.setPersistent(false);
+            entity.setInvulnerable(true);
+        });
+        player.addPassenger(display);
+        aliasDisplays.put(player.getUniqueId(), display.getUniqueId());
+    }
+
+    private void removeAliasDisplay(Player player) {
+        UUID displayId = aliasDisplays.remove(player.getUniqueId());
+        if (displayId == null) return;
+        Entity entity = Bukkit.getEntity(displayId);
+        if (entity != null) entity.remove();
     }
 
     private void restorePresentation(Player p) {
         for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(p)) viewer.showPlayer(this, p);
+        removeAliasDisplay(p);
+        restoreVanillaNametag(p);
         p.setPlayerListName(p.getName());
         p.setDisplayName(p.getName());
         p.setCustomName(null);
