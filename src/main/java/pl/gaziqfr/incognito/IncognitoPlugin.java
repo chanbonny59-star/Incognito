@@ -27,12 +27,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Set<UUID> active = new HashSet<>();
@@ -43,12 +37,22 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
     private final Map<UUID, PlayerProfile> originalProfiles = new HashMap<>();
     private final Map<UUID, PlayerProfile> originalNameProfiles = new HashMap<>();
     private final Set<UUID> skinRequests = new HashSet<>();
-    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
+    private SkinRestorerHook skinRestorerHook;
 
     @Override public void onEnable() {
         saveDefaultConfig();
         loadState();
         Bukkit.getPluginManager().registerEvents(this, this);
+        if (Bukkit.getPluginManager().isPluginEnabled("SkinsRestorer")) {
+            try {
+                skinRestorerHook = new SkinRestorerHook(this);
+                getLogger().info("SkinsRestorer API connected. Random skins enabled.");
+            } catch (RuntimeException ex) {
+                getLogger().severe("Nie można połączyć z API SkinsRestorer: " + ex.getMessage());
+            }
+        } else {
+            getLogger().warning("SkinsRestorer nie jest zainstalowany. Losowe skiny będą niedostępne.");
+        }
         for (Player p : Bukkit.getOnlinePlayers()) if (active.contains(p.getUniqueId())) {
             applyIncognito(p);
         }
@@ -260,60 +264,27 @@ public final class IncognitoPlugin extends JavaPlugin implements Listener {
         if (!skinRequests.add(id)) return;
         originalProfiles.putIfAbsent(id, player.getPlayerProfile());
 
+        if (skinRestorerHook == null) {
+            skinRequests.remove(id);
+            player.sendMessage(msg("&cAby losowe skiny działały, zainstaluj plugin SkinsRestorer."));
+            return;
+        }
+
         List<String> candidates = new ArrayList<>(getConfig().getStringList("settings.random-skins"));
         if (candidates.isEmpty()) candidates.addAll(NAMEMC_SKINS);
         Collections.shuffle(candidates);
 
-        // Let Paper resolve the username and fetch its official profile/texture.
-        // This avoids our separate direct call to api.mojang.com for UUID lookup.
-        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
-            String selectedName = null;
-            PlayerProfile selectedProfile = null;
-            String lastError = "Brak profilu z publicznym skinem.";
-            List<String> attempted = new ArrayList<>();
-
-            for (String candidate : candidates) {
-                if (candidate == null || !candidate.matches("[A-Za-z0-9_]{3,16}")) continue;
-                attempted.add(candidate);
-                try {
-                    PlayerProfile profile = Bukkit.createProfile(null, candidate).update().join();
-                    if (profile != null && profile.hasTextures()
-                            && profile.getTextures().getSkin() != null) {
-                        selectedName = candidate;
-                        selectedProfile = profile;
-                        break;
-                    }
-                    lastError = "Profil nie zawiera publicznej tekstury skina.";
-                } catch (Exception ex) {
-                    Throwable cause = ex;
-                    while (cause.getCause() != null) cause = cause.getCause();
-                    lastError = cause.getClass().getSimpleName() + ": " + cause.getMessage();
-                    getLogger().fine("Pomijam skin " + candidate + ": " + lastError);
-                }
-            }
-
-            final String skinName = selectedName;
-            final PlayerProfile skinProfile = selectedProfile;
-            final String error = lastError;
-            Bukkit.getScheduler().runTask(this, () -> {
-                skinRequests.remove(id);
-                if (!player.isOnline() || !hiddenSkins.contains(id)) return;
-                if (skinProfile == null) {
-                    selectedSkins.remove(id);
-                    player.sendMessage(msg("&cNie znaleziono publicznego skina. Ostatni błąd: &7" + error));
-                    getLogger().warning("Nie znaleziono publicznego skina dla " + player.getName()
-                            + ". Sprawdzono konta: " + attempted + ". Ostatni błąd: " + error);
-                    return;
-                }
-
-                selectedSkins.put(id, skinName);
-                PlayerProfile changed = player.getPlayerProfile();
-                changed.setTextures(skinProfile.getTextures());
-                player.setPlayerProfile(changed);
-                refreshPlayerForViewers(player);
-                saveState();
-                player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
-            });
+        skinRestorerHook.applyRandomSkin(player, candidates, skinName -> {
+            skinRequests.remove(id);
+            if (!player.isOnline() || !hiddenSkins.contains(id)) return;
+            selectedSkins.put(id, skinName);
+            saveState();
+            player.sendMessage(msg("&aZmieniono skin na: &f" + skinName));
+        }, error -> {
+            skinRequests.remove(id);
+            if (!player.isOnline()) return;
+            player.sendMessage(msg("&cSkinRestorer nie znalazł publicznego skina. &7" + error));
+            getLogger().warning("SkinRestorer: brak publicznego skina dla " + player.getName() + ": " + error);
         });
     }
 
